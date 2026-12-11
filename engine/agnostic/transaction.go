@@ -459,6 +459,7 @@ func (t *Transaction) Insert(schema, relation string, values map[string]any) (*T
 		current: e,
 		old:     nil,
 		l:       r.rows,
+		indexes: r.indexes,
 	}
 	t.changes.PushBack(c)
 

@@ -8,6 +8,7 @@ type ValueChange struct {
 	current *list.Element
 	old     *list.Element
 	l       *list.List
+	indexes []Index
 }
 
 type RelationChange struct {
@@ -26,6 +27,9 @@ func (t *Transaction) rollbackValueChange(c ValueChange) {
 
 	// revert insert
 	if c.current != nil && c.old == nil {
+		for _, index := range c.indexes {
+			index.Remove(c.current)
+		}
 		c.l.Remove(c.current)
 	}
 
