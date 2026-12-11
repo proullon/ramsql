@@ -137,6 +137,40 @@ func TestTransactionRollback(t *testing.T) {
 	}
 }
 
+func TestTransactionRollbackIndexedInsert(t *testing.T) {
+	db, err := sql.Open("ramsql", t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.Exec("CREATE TABLE account (id INT PRIMARY KEY, email TEXT UNIQUE)"); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	const insert = "INSERT INTO account (id, email) VALUES (1, 'foo@bar.com')"
+	if _, err := tx.Exec(insert); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	var id int
+	if err := db.QueryRow("SELECT id FROM account WHERE id = 1").Scan(&id); err != sql.ErrNoRows {
+		t.Fatalf("after rollback, indexed lookup returned id %d, error %v; want %v", id, err, sql.ErrNoRows)
+	}
+	if _, err := db.Exec(insert); err != nil {
+		t.Fatalf("cannot reuse rolled-back primary key and unique value: %v", err)
+	}
+}
+
 func TestCheckAttributes(t *testing.T) {
 
 	db, err := sql.Open("ramsql", "TestCheckAttribute")
