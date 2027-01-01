@@ -470,6 +470,30 @@ func hasIfExists(tableDecl *parser.Decl) bool {
 */
 func selectExecutor(t *Tx, selectDecl *parser.Decl, args []NamedValue) (int64, int64, []string, []*agnostic.Tuple, error) {
 
+	if len(selectDecl.Decl) > 0 && selectDecl.Decl[0].Token == parser.ExistsToken {
+		existsDecl := selectDecl.Decl[0]
+		colName := "exists"
+		var subSelect *parser.Decl
+		for _, child := range existsDecl.Decl {
+			switch child.Token {
+			case parser.AsToken:
+				if len(child.Decl) > 0 {
+					colName = child.Decl[0].Lexeme
+				}
+			case parser.SelectToken:
+				subSelect = child
+			}
+		}
+		if subSelect == nil {
+			return 0, 0, nil, nil, fmt.Errorf("EXISTS requires a SELECT subquery")
+		}
+		_, _, _, subRes, err := selectExecutor(t, subSelect, args)
+		if err != nil {
+			return 0, 0, nil, nil, err
+		}
+		return 0, 0, []string{colName}, []*agnostic.Tuple{agnostic.NewTuple(len(subRes) > 0)}, nil
+	}
+
 	var schema string
 	var selectors []agnostic.Selector
 	var predicate agnostic.Predicate
@@ -530,7 +554,8 @@ func selectExecutor(t *Tx, selectDecl *parser.Decl, args []NamedValue) (int64, i
 	for i := 0; i < len(selectDecl.Decl); i++ {
 		if selectDecl.Decl[i].Token != parser.StringToken &&
 			selectDecl.Decl[i].Token != parser.StarToken &&
-			selectDecl.Decl[i].Token != parser.CountToken {
+			selectDecl.Decl[i].Token != parser.CountToken &&
+			selectDecl.Decl[i].Token != parser.NumberToken {
 			continue
 		}
 		// get attribute to select

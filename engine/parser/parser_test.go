@@ -414,3 +414,16 @@ func TestGenRandomUUID(t *testing.T) {
 		parse(q, 1, t)
 	}
 }
+
+func TestSelectExists(t *testing.T) {
+	queries := []string{
+		`SELECT EXISTS (SELECT 1 FROM users WHERE id = 1);`,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE id = ?);`,
+		`SELECT EXISTS (SELECT * FROM users)`,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1) AS found`,
+	}
+
+	for _, q := range queries {
+		parse(q, 1, t)
+	}
+}

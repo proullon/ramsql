@@ -959,6 +959,64 @@ func TestUnique(t *testing.T) {
 	}
 }
 
+func TestSelectExists(t *testing.T) {
+	db, err := sql.Open("ramsql", "TestSelectExists")
+	if err != nil {
+		t.Fatalf("sql.Open: %s", err)
+	}
+	defer db.Close()
+
+	_, err = db.Exec(`CREATE TABLE users (id INT PRIMARY KEY, name TEXT)`)
+	if err != nil {
+		t.Fatalf("CREATE TABLE: %s", err)
+	}
+
+	var exists bool
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users)`).Scan(&exists); err != nil {
+		t.Fatalf("empty table SELECT EXISTS: %s", err)
+	}
+	if exists {
+		t.Fatalf("expected false on empty table, got true")
+	}
+
+	if _, err := db.Exec(`INSERT INTO users (id, name) VALUES (1, 'Alice')`); err != nil {
+		t.Fatalf("INSERT: %s", err)
+	}
+
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, 1).Scan(&exists); err != nil {
+		t.Fatalf("matching row SELECT EXISTS: %s", err)
+	}
+	if !exists {
+		t.Fatalf("expected true for existing id=1, got false")
+	}
+
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, 2).Scan(&exists); err != nil {
+		t.Fatalf("missing row SELECT EXISTS: %s", err)
+	}
+	if exists {
+		t.Fatalf("expected false for missing id=2, got true")
+	}
+
+	rows, err := db.Query(`SELECT EXISTS (SELECT 1 FROM users WHERE id = $1) AS found`, 1)
+	if err != nil {
+		t.Fatalf("aliased SELECT EXISTS: %s", err)
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("Columns: %s", err)
+	}
+	if len(cols) != 1 || cols[0] != "found" {
+		t.Fatalf("expected column [found], got %v", cols)
+	}
+	if !rows.Next() {
+		t.Fatalf("expected 1 row")
+	}
+	if err := rows.Scan(&exists); err != nil || !exists {
+		t.Fatalf("expected true, got %v (err=%v)", exists, err)
+	}
+}
+
 func TestJSON(t *testing.T) {
 
 	batch := []string{
