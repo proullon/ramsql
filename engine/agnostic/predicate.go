@@ -667,6 +667,40 @@ func (s *CountSelector) Select(cols []string, in []*list.Element) (out []*Tuple,
 	return
 }
 
+type ConstSelector struct {
+	relation string
+	col      string
+	val      any
+}
+
+func NewConstSelector(rname, col string, val any) *ConstSelector {
+	return &ConstSelector{
+		relation: rname,
+		col:      col,
+		val:      val,
+	}
+}
+
+func (s *ConstSelector) Attribute() []string {
+	return []string{s.col}
+}
+
+func (s *ConstSelector) Relation() string {
+	return s.relation
+}
+
+func (s *ConstSelector) Alias() string {
+	return ""
+}
+
+func (s *ConstSelector) Select(cols []string, in []*list.Element) (out []*Tuple, err error) {
+	out = make([]*Tuple, len(in))
+	for i := range in {
+		out[i] = NewTuple(s.val)
+	}
+	return out, nil
+}
+
 type StarSelector struct {
 	relation string
 	alias    string

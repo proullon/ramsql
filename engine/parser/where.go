@@ -21,7 +21,7 @@ func (p *parser) parseWhere(selectDecl *Decl) error {
 			break
 		}
 
-		if p.is(OrderToken, LimitToken, ForToken) {
+		if p.is(OrderToken, LimitToken, ForToken) || (gotClause && p.is(BracketClosingToken)) {
 			break
 		}
 

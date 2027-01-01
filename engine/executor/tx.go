@@ -139,6 +139,12 @@ func (t *Tx) getSelector(attr *parser.Decl, schema string, tables []string, alia
 	switch attr.Token {
 	case parser.StarToken:
 		return agnostic.NewStarSelector(tables[0]), nil
+	case parser.NumberToken:
+		val, err := strconv.ParseInt(attr.Lexeme, 10, 64)
+		if err != nil {
+			return agnostic.NewConstSelector(tables[0], attr.Lexeme, attr.Lexeme), nil
+		}
+		return agnostic.NewConstSelector(tables[0], attr.Lexeme, val), nil
 	case parser.CountToken:
 		for _, table := range tables {
 			if attr.Decl[0].Lexeme == "*" {

@@ -13,11 +13,62 @@ func (p *parser) parseSelect(tokens []Token) (*Instruction, error) {
 	i.Decls = append(i.Decls, selectDecl)
 
 	// After select token, should be either
+	// EXISTS (SELECT ...)
 	// a StarToken
 	// a list of table names + (StarToken Or Attribute)
 	// a builtin func (COUNT, MAX, ...)
 	if err = p.next(); err != nil {
 		return nil, fmt.Errorf("SELECT token must be followed by attributes to select")
+	}
+
+	if p.is(ExistsToken) {
+		existsDecl, err := p.consumeToken(ExistsToken)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.consumeToken(BracketOpeningToken); err != nil {
+			return nil, err
+		}
+		if !p.is(SelectToken) {
+			return nil, p.syntaxError()
+		}
+		subInst, err := p.parseSelect(tokens)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.consumeToken(BracketClosingToken); err != nil {
+			return nil, err
+		}
+		if p.hasNext() && p.is(AsToken) {
+			asDecl, err := p.consumeToken(AsToken)
+			if err != nil {
+				return nil, err
+			}
+			var aliasDecl *Decl
+			if p.is(DoubleQuoteToken) || p.is(BacktickToken) {
+				quoteTok := p.cur().Token
+				if err := p.next(); err != nil {
+					return nil, err
+				}
+				aliasDecl, err = p.consumeToken(StringToken)
+				if err != nil {
+					return nil, err
+				}
+				if _, err := p.consumeToken(quoteTok); err != nil {
+					return nil, err
+				}
+			} else {
+				aliasDecl, err = p.consumeToken(StringToken)
+				if err != nil {
+					return nil, err
+				}
+			}
+			asDecl.Add(aliasDecl)
+			existsDecl.Add(asDecl)
+		}
+		existsDecl.Add(subInst.Decls[0])
+		selectDecl.Add(existsDecl)
+		return i, nil
 	}
 
 	var (
@@ -50,6 +101,12 @@ func (p *parser) parseSelect(tokens []Token) (*Instruction, error) {
 		switch {
 		case p.is(CountToken):
 			attrDecl, err := p.parseBuiltinFunc()
+			if err != nil {
+				return nil, err
+			}
+			selectDecl.Add(attrDecl)
+		case p.is(NumberToken):
+			attrDecl, err := p.consumeToken(NumberToken)
 			if err != nil {
 				return nil, err
 			}
@@ -102,8 +159,8 @@ func (p *parser) parseSelect(tokens []Token) (*Instruction, error) {
 		}
 		fromDecl.Add(tableNameDecl)
 
-		// If no next, then it's implicit where
-		if !p.hasNext() {
+		// If no next or closing a subquery, then it's implicit where
+		if !p.hasNext() || p.is(BracketClosingToken) {
 			addImplicitWhereAll(selectDecl)
 			return i, nil
 		}
