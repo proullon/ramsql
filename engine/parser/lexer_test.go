@@ -1,9 +1,48 @@
 package parser
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
+
+func TestLexerComments(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  []Token
+	}{
+		{"-- name: GetAccount :one\r\nSELECT id FROM account -- no newline", []Token{
+			{SelectToken, "select"}, {StringToken, "id"}, {FromToken, "from"}, {StringToken, "account"},
+		}},
+		{"SELECT/* first\nsecond */id/**/FROM account WHERE id = -3-- trailing", []Token{
+			{SelectToken, "select"}, {StringToken, "id"}, {FromToken, "from"}, {StringToken, "account"},
+			{WhereToken, "where"}, {StringToken, "id"}, {EqualityToken, "="}, {NumberToken, "-3"},
+		}},
+		{"-5--.5\r-3.75-- trailing", []Token{
+			{NumberToken, "-5"}, {FloatToken, "-3.75"},
+		}},
+		{`'-- text' "/* name */" $$-- value$$`, []Token{
+			{SimpleQuoteToken, "'"}, {StringToken, "-- text"}, {SimpleQuoteToken, "'"},
+			{DoubleQuoteToken, `"`}, {StringToken, "/* name */"}, {DoubleQuoteToken, `"`},
+			{StringToken, "-- value"},
+		}},
+	} {
+		var l lexer
+		tokens, err := l.lex([]byte(tc.input))
+		if err != nil {
+			t.Errorf("lexing %q: %v", tc.input, err)
+			continue
+		}
+		if got := stripSpaces(tokens); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("lexing %q: got %v, want %v", tc.input, got, tc.want)
+		}
+	}
+
+	var l lexer
+	if _, err := l.lex([]byte("SELECT id FROM account /* unfinished")); err == nil {
+		t.Error("expected an error for an unterminated block comment")
+	}
+}
 
 func TestLexerSimple(t *testing.T) {
 	query := `CREATE TABLE ` + "`" + `account` + "`" + ``

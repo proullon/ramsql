@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"fmt"
 	"unicode"
 
@@ -132,9 +133,9 @@ func (l *lexer) lex(instruction []byte) ([]Token, error) {
 	matchers = append(matchers, l.MatchArgTokenODBC)
 	matchers = append(matchers, l.MatchNamedArgToken)
 	matchers = append(matchers, l.MatchArgToken)
-	matchers = append(matchers, l.MatchFloatToken)
 	// Punctuation Matcher
 	matchers = append(matchers, l.MatchSpaceToken)
+	matchers = append(matchers, l.MatchFloatToken)
 	matchers = append(matchers, l.genericByteMatcher(';', SemicolonToken))
 	matchers = append(matchers, l.genericByteMatcher(',', CommaToken))
 	matchers = append(matchers, l.genericByteMatcher('(', BracketOpeningToken))
@@ -308,18 +309,27 @@ func (l *lexer) MatchArgToken() bool {
 }
 
 func (l *lexer) MatchSpaceToken() bool {
-
-	if unicode.IsSpace(rune(l.instruction[l.pos])) {
-		t := Token{
-			Token:  SpaceToken,
-			Lexeme: " ",
-		}
-		l.tokens = append(l.tokens, t)
+	// Comments separate tokens just like whitespace. Quoted text is
+	// consumed in full by the quote matchers before we get here.
+	rest := l.instruction[l.pos:]
+	switch {
+	case unicode.IsSpace(rune(rest[0])):
 		l.pos++
-		return true
+	case bytes.HasPrefix(rest, []byte("--")):
+		for l.pos < l.instructionLen && l.instruction[l.pos] != '\n' && l.instruction[l.pos] != '\r' {
+			l.pos++
+		}
+	case bytes.HasPrefix(rest, []byte("/*")):
+		end := bytes.Index(rest[2:], []byte("*/"))
+		if end < 0 {
+			return false
+		}
+		l.pos += end + 4
+	default:
+		return false
 	}
-
-	return false
+	l.tokens = append(l.tokens, Token{Token: SpaceToken, Lexeme: " "})
+	return true
 }
 
 func (l *lexer) genericStringMatcher(str string, token int) Matcher {
@@ -366,12 +376,20 @@ func (l *lexer) MatchStringToken() bool {
 	return false
 }
 
-func (l *lexer) MatchFloatToken() bool {
-
+// Only a leading minus belongs to a number. A following -- starts a comment.
+func (l *lexer) integerEnd() int {
 	i := l.pos
-	for i < l.instructionLen && (unicode.IsDigit(rune(l.instruction[i])) || l.instruction[i] == '-') {
+	if i < l.instructionLen && l.instruction[i] == '-' {
 		i++
 	}
+	for i < l.instructionLen && unicode.IsDigit(rune(l.instruction[i])) {
+		i++
+	}
+	return i
+}
+
+func (l *lexer) MatchFloatToken() bool {
+	i := l.integerEnd()
 	if i == l.pos || i >= l.instructionLen {
 		return false
 	}
@@ -413,11 +431,7 @@ func (l *lexer) MatchFloatToken() bool {
 }
 
 func (l *lexer) MatchNumberToken() bool {
-
-	i := l.pos
-	for i < l.instructionLen && (unicode.IsDigit(rune(l.instruction[i])) || l.instruction[i] == '-') {
-		i++
-	}
+	i := l.integerEnd()
 
 	if i != l.pos {
 		t := Token{
